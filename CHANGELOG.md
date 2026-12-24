@@ -6,6 +6,30 @@ adheres to semantic versioning once it reaches 1.0.0.
 
 ## [Unreleased]
 
+## [0.10.1]
+
+Security release: error reports no longer carry tool arguments by default.
+Updating is recommended for everyone.
+
+### Security
+- Crash / ADT-error reports no longer include tool arguments (SQL, ABAP source,
+  object names) unless `reporting.includeArgs` is set to `true`; it used to be on
+  by default. The relay also drops arguments sent by older versions.
+- `adt_get_dump` rejects a `dumpId` that would leave the dump resource
+  (`../…`), which could reach other SAP services with the configured user.
+- `adt_implement_note` escapes the transport and accepts only a numeric note.
+- The report relay treats every field as untrusted (length caps, code fences
+  that content cannot close) and files nothing when GitHub's search fails.
+
+### Fixed
+- `adt_debug_stop` checks each delete: a breakpoint or listener the system
+  refuses to remove is listed under `failed` (status `incomplete`) and retried on
+  the next call instead of being reported as deleted.
+- `adt_transport_diff` and `adt_grep_source` build the source path correctly for
+  object URIs that carry a query or fragment.
+- `adt_rap_scaffold` no longer eats the first letter of names such as BOOKING
+  (was `ZI_OOKING`), and a name given with its Z keeps the customer namespace.
+
 ## [0.10.0]
 
 Six new read-only tools, closing the "nice-to-have" tool list: authorization

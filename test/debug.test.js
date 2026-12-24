@@ -395,3 +395,21 @@ test("adt_debug_set_watchpoint sends variableName and is read-only gated", async
   assert.match(r2.content[0].text, /read-only/i);
   assert.equal(ro.calls.length, 0);
 });
+
+test("adt_debug_stop reports refused deletes and keeps them for a retry", async () => {
+  _internals.SESSION.breakpoints = [{ id: "BP-1", uri: "u" }, { id: "BP-2", uri: "u2" }, { id: "BP-3", uri: "u3" }];
+  _internals.SESSION.attached = null;
+  const { ctx } = makeCtx([
+    { match: (c) => c.path.endsWith("BP-2"), reply: { ok: false, status: 500, text: "boom" } },
+    { match: (c) => c.path.endsWith("BP-3"), reply: { ok: false, status: 404, text: "gone" } },
+    { match: (c) => c.path.endsWith("/listeners"), reply: { ok: false, status: 403, text: "no" } },
+    { match: () => true, reply: { text: "" } },
+  ]);
+  const out = JSON.parse((await register(ctx).adt_debug_stop({})).content[0].text);
+  assert.equal(out.status, "incomplete");
+  assert.equal(out.listenerDeleted, false);
+  assert.deepEqual(out.breakpointsDeleted, ["BP-1", "BP-3"]);
+  assert.deepEqual(out.failed.map((f) => [f.target, f.status]), [["listener", 403], ["breakpoint", 500]]);
+  assert.deepEqual(_internals.SESSION.breakpoints.map((b) => b.id), ["BP-2"]);
+  _internals.SESSION.breakpoints = [];
+});

@@ -1,4 +1,4 @@
-import { errorResult, jsonResult } from "../result.js";
+import { errorResult, jsonResult, textResult } from "../result.js";
 import {
   parseDumpFeed,
   parseDumpMetadata,
@@ -77,6 +77,23 @@ export const tools = [
     },
   },
 ];
+
+function isDumpId(client, id) {
+  if (!id || /[/\\?#]/.test(id)) return false;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(id);
+  } catch {
+    return false;
+  }
+  // An encoded separator or dot segment some proxies decode before routing.
+  if (decoded.split(/[/\\]/).some((seg) => seg === "." || seg === "..")) return false;
+  try {
+    return client.resolvePath(`${DUMP_DETAIL_PATH}/${id}`).startsWith(`${DUMP_DETAIL_PATH}/`);
+  } catch {
+    return false;
+  }
+}
 
 function pickContentsLink(links) {
   // Prefer formatted (human-readable) over unformatted (raw spool).
@@ -173,6 +190,14 @@ export function register({ getClient }) {
 
       // Step 1: metadata XML. The id from the feed is already URL-encoded —
       // don't re-encode it (encodeURIComponent would turn %20 into %2520).
+      // It is used as a path, so it must stay a single segment under the dump
+      // resource: "../…" would reach other services with the SAP credentials.
+      if (!isDumpId(client, id)) {
+        return textResult(
+          `adt_get_dump: invalid dumpId ${JSON.stringify(args.dumpId)}. Pass the id exactly as adt_list_dumps returned it.`,
+          true
+        );
+      }
       const metaRes = await client.request({
         path: `${DUMP_DETAIL_PATH}/${id}`,
         accept: DUMP_METADATA_ACCEPT,

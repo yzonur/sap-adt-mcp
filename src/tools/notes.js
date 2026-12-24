@@ -1,4 +1,5 @@
 import { errorResult, jsonResult, textResult } from "../result.js";
+import { escapeXml } from "../xml.js";
 import { SYSTEM_HINT } from "./_shared.js";
 
 // SAP Note (SNOTE / Note Assistant) integration over ADT.
@@ -129,9 +130,12 @@ export function register({ getClient }) {
           true,
         );
       }
+      if (!/^\d{10}$/.test(noteId)) {
+        return textResult(`adt_implement_note: \`note\` must be a SAP Note number (digits only), got ${JSON.stringify(args.note)}.`, true);
+      }
       const body =
         `<?xml version="1.0" encoding="UTF-8"?>` +
-        `<note:implementation xmlns:note="http://www.sap.com/adt/cwb/notes" note:id="${noteId}" note:corrNr="${args.transport}"/>`;
+        `<note:implementation xmlns:note="http://www.sap.com/adt/cwb/notes" note:id="${noteId}" note:corrNr="${escapeXml(args.transport)}"/>`;
       const res = await client.request({
         method: "POST",
         path: `${NOTES_BASE}/${encodeURIComponent(noteId)}/deployments`,

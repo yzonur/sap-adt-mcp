@@ -166,6 +166,14 @@ export const METADATA_XML_ACCEPT = {
   MSAG: "application/vnd.sap.adt.messageclass.v2+xml",
 };
 
+// Source path of an object URI SAP returned. Such a URI can carry a query
+// (?version=active) or a fragment (#start=…); appending /source/main after
+// either addresses the wrong resource.
+export function sourceMainPath(uri) {
+  const base = String(uri).split(/[?#]/)[0].replace(/\/+$/, "");
+  return base.endsWith("/source/main") ? base : `${base}/source/main`;
+}
+
 export function sourceUri({ type, name, group, include }) {
   const t = collapseSubtype(normalizeType(type));
   const base = objectUri({ type: t, name, group });

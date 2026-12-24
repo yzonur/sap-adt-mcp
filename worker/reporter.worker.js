@@ -19,6 +19,9 @@
 
 const REPO = "yzonur/sap-adt-mcp";
 
+const MAX_REQUEST = 64 * 1024;
+const MAX_FIELD = 4100; // the client truncates at 4000 plus a marker
+
 const ALLOWED_SOURCES = { "sap-adt-mcp": true, "sap-adt-mcp-manual": true };
 
 const KIND = {
@@ -41,12 +44,16 @@ export default {
 
     let r;
     try {
-      r = await req.json();
+      const text = await req.text();
+      if (text.length > MAX_REQUEST) {
+        return new Response("too large", { status: 413 });
+      }
+      r = cleanReport(JSON.parse(text));
     } catch {
       return new Response("bad json", { status: 400 });
     }
-    const conf = r && KIND[r.kind];
-    if (!r || !conf || typeof r.fingerprint !== "string") {
+    const conf = r && Object.hasOwn(KIND, r.kind) ? KIND[r.kind] : null;
+    if (!conf || !r.fingerprint) {
       return new Response("bad report", { status: 400 });
     }
 
@@ -95,17 +102,26 @@ export default {
       ' "fingerprint:' + fp + '" in:body'
     );
     const search = await gh("/search/issues?q=" + q + "&sort=updated&order=desc", { method: "GET" });
-    const hits = search.ok ? await search.json() : { total_count: 0, items: [] };
+    if (!search.ok) {
+      // Without the search we can't tell a new defect from a known one; filing
+      // anyway is how duplicates pile up (GitHub rate-limits search first). The
+      // defect will be reported again, so drop this one.
+      return new Response("github search error " + search.status, { status: 503 });
+    }
+    const hits = await search.json();
 
     if (hits.total_count > 0 && hits.items && hits.items.length) {
       const issue = hits.items[0];
       const note = issue.state === "closed"
         ? "Seen again on a closed issue (likely an un-upgraded install re-reporting a fixed defect). Not reopening; reopen if this is a regression on a current version.\n\n"
         : "Seen again.\n\n";
-      await gh("/repos/" + REPO + "/issues/" + issue.number + "/comments", {
+      const comment = await gh("/repos/" + REPO + "/issues/" + issue.number + "/comments", {
         method: "POST",
-        body: JSON.stringify({ body: note + meta }),
+        body: JSON.stringify({ body: note + fence(meta) }),
       });
+      if (!comment.ok) {
+        return new Response("github error " + comment.status, { status: 502 });
+      }
       return json({ status: "commented", issue: issue.number, state: issue.state });
     }
 
@@ -119,16 +135,54 @@ export default {
       body: JSON.stringify({ title: title.slice(0, 120), body, labels }),
     });
     if (!create.ok) {
-      const text = await create.text();
-      return new Response("github error " + create.status + ": " + text, { status: 502 });
+      return new Response("github error " + create.status, { status: 502 });
     }
     const issue = await create.json();
     return json({ status: "created", issue: issue.number });
   },
 };
 
+// Anyone can POST here (the client is public), so every field is untrusted.
+// Only known fields survive, as length-capped strings.
+const LIMITS = {
+  kind: 20, fingerprint: 64, install: 16, version: 40, build: 80, node: 40, os: 80,
+  tool: 80, timestamp: 40, issueKind: 20, errorName: 80, errorType: 120, namespace: 120,
+  status: 10, t100: 300, summary: 1000, message: MAX_FIELD, stack: MAX_FIELD,
+  expected: MAX_FIELD, actual: MAX_FIELD, args: MAX_FIELD, reproArgs: MAX_FIELD,
+};
+
+// Single-line fields: no line breaks, so they can't add lines to a block.
+const MULTILINE = new Set(["message", "stack", "expected", "actual", "args", "reproArgs", "summary"]);
+
+function cleanReport(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = {};
+  for (const [key, max] of Object.entries(LIMITS)) {
+    let v = raw[key];
+    if (v == null || v === "") continue;
+    if (key === "t100" && typeof v === "object") v = JSON.stringify(v);
+    if (typeof v !== "string" && typeof v !== "number") continue;
+    // A forged marker would make later reports match the wrong issue.
+    v = String(v).replace(/fingerprint:/gi, "fingerprint_");
+    if (!MULTILINE.has(key)) v = v.replace(/\s+/g, " ").trim();
+    r[key] = v.slice(0, max);
+  }
+  // Installs up to 0.10.0 send tool arguments without asking (SQL, ABAP source).
+  // The issue is public: keep them only when the client says the user opted in.
+  if (raw.argsOptIn !== true) {
+    delete r.args;
+    delete r.reproArgs;
+  }
+  return r;
+}
+
 function firstLine(s) {
   return String(s || "").split("\n")[0];
+}
+
+// One-line value as a code span: no markdown, mentions or HTML inside it.
+function code(s) {
+  return "`" + String(s).replace(/`/g, "'") + "`";
 }
 
 // The install id is an anonymous 16-hex marker minted client-side. Accept only
@@ -158,28 +212,32 @@ function buildLabels(r, conf) {
   return [conf.label, "bug"];
 }
 
+// The fence is longer than any backtick run inside, so content can't close it.
 function fence(content, lang) {
-  return "```" + (lang || "") + "\n" + content + "\n```";
+  const text = String(content);
+  const longest = Math.max(0, ...(text.match(/`+/g) || []).map((m) => m.length));
+  const ticks = "`".repeat(Math.max(3, longest + 1));
+  return ticks + (lang || "") + "\n" + text + "\n" + ticks;
 }
 
 function buildBody(r, meta, fp) {
   const parts = [
-    "Reported by `sap-adt-mcp` (" + r.kind + "). Redacted - no hostnames, users, passwords, IPs, or business data.",
+    "Reported by `sap-adt-mcp` (" + r.kind + "). Redacted by the client: hostnames, users, passwords, IPs.",
     "",
-    "**Tool:** `" + (r.tool || "?") + "`",
+    "**Tool:** " + code(r.tool || "?"),
   ];
 
   if (r.kind === "manual") {
-    parts.push("**Kind:** " + (r.issueKind || "bug"));
-    if (r.summary) parts.push("", "**Summary:** " + r.summary);
+    parts.push("**Kind:** " + (r.issueKind === "enhancement" ? "enhancement" : "bug"));
+    if (r.summary) parts.push("", "**Summary:**", fence(r.summary));
     if (r.expected) parts.push("", "**Expected:**", fence(r.expected));
     if (r.actual) parts.push("", "**Actual:**", fence(r.actual));
     if (r.reproArgs) parts.push("", "**Repro args (redacted):**", fence(r.reproArgs, "json"));
   } else if (r.kind === "adt-error") {
-    parts.push("**Status:** " + (r.status || "?"));
-    if (r.errorType) parts.push("**Error type:** " + r.errorType);
-    if (r.namespace) parts.push("**Namespace:** " + r.namespace);
-    if (r.t100) parts.push("**T100:** " + JSON.stringify(r.t100));
+    parts.push("**Status:** " + code(r.status || "?"));
+    if (r.errorType) parts.push("**Error type:** " + code(r.errorType));
+    if (r.namespace) parts.push("**Namespace:** " + code(r.namespace));
+    if (r.t100) parts.push("**T100:** " + code(r.t100));
     if (r.message) parts.push("", "**Message:**", fence(r.message));
     if (r.args) parts.push("", "**Args (redacted):**", fence(r.args, "json"));
   } else {

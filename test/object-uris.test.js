@@ -199,3 +199,13 @@ test("structures route to /ddic/structures (not /ddic/tables) — fixes the gap 
   // Tables stay on their own endpoint.
   assert.equal(objectUri({ type: "table", name: "MARA" }), "/sap/bc/adt/ddic/tables/mara");
 });
+
+test("sourceMainPath: query and fragment never end up before /source/main", async () => {
+  const { sourceMainPath } = await import("../src/object-uris.js");
+  const want = "/sap/bc/adt/programs/programs/zfoo/source/main";
+  for (const uri of [
+    "/sap/bc/adt/programs/programs/zfoo", "/sap/bc/adt/programs/programs/zfoo/",
+    "/sap/bc/adt/programs/programs/zfoo?version=active", "/sap/bc/adt/programs/programs/zfoo#start=1,2",
+    want, want + "?version=active",
+  ]) assert.equal(sourceMainPath(uri), want, uri);
+});

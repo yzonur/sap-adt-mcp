@@ -17,8 +17,11 @@ import { SYSTEM_HINT } from "./_shared.js";
 // automate; create/publish it via the ADT UI or adt_request after reviewing.
 
 function deriveNames(spec) {
-  const base = spec.name.toUpperCase().replace(/^Z?[CIB]?_?/, "");
-  const ns = spec.name.toUpperCase().startsWith("Z") ? "" : "Z";
+  // Drop only a real prefix: the customer Z and a view-type marker (I_, C_, B_).
+  // A bare first letter belongs to the name (BOOKING, not OOKING).
+  const name = spec.name.toUpperCase();
+  const base = name.replace(/^Z?_?(?:[CIB]_)?/, "") || name;
+  const ns = "Z";
   return {
     view: spec.viewName?.toUpperCase() ?? `${ns}I_${base}`,
     behavior: spec.viewName?.toUpperCase() ?? `${ns}I_${base}`, // BDEF shares the view name

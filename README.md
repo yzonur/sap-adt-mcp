@@ -223,8 +223,9 @@ error/finding with a fingerprint for de-duplication, plus an **anonymous install
 id** (random bytes, cached at `~/.sap-adt-mcp/install-id`) that lets repeat
 reports from the same install be grouped for triage — it identifies neither you
 nor your system. Before anything leaves your machine it is scrubbed of
-**hostnames, users, passwords, tokens, IPs, and emails**; tool arguments and
-free-text fields are redacted the same way. Reports
+**hostnames, users, passwords, tokens, IPs, and emails**. **Tool arguments are
+not sent** unless you opt in with `reporting.includeArgs`. The error text itself
+can still name an ABAP object. Reports
 go to a relay the maintainer owns, which files/de-dups a GitHub issue — the
 relay holds the GitHub credentials, never this package.
 
@@ -241,7 +242,7 @@ Turn it all off:
 | `reporting.enabled` | `true` | Master switch for all three channels. |
 | `reporting.adtErrors` | `true` | Channel 2 (auto-report flagged ADT errors). |
 | `reporting.allowManual` | `true` | Channel 3 (the `adt_report_issue` tool). |
-| `reporting.includeArgs` | `true` | Include redacted tool args / repro args. Note: object names can appear here. |
+| `reporting.includeArgs` | `false` | Opt in to sending tool args / repro args. They can carry SQL, ABAP source and object names; redaction only strips hosts, users and secrets. |
 | `reporting.endpoint` | relay URL | Point at your own relay (see [`worker/`](worker/)). |
 
 ## Connect a client

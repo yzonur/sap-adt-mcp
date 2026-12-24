@@ -1,4 +1,4 @@
-import { objectUri, sourceUri } from "../object-uris.js";
+import { objectUri, sourceMainPath, sourceUri } from "../object-uris.js";
 import { fetchPackageNodes } from "../node-structure.js";
 import { parseObjectReferences, parseUsageReferences } from "../object-references.js";
 import { errorResult, jsonResult, textResult } from "../result.js";
@@ -589,7 +589,7 @@ export function register({ getClient }) {
           }
           if (GREP_SOURCE_TYPES.has(baseType(ref.type))) {
             const uri = ref.uri.split("?")[0];
-            const path = uri.endsWith("/source/main") ? uri : `${uri}/source/main`;
+            const path = sourceMainPath(uri);
             targets.push({ name: ref.name, type: ref.type, path });
           } else {
             skipped.push({ name: ref.name, type: ref.type });

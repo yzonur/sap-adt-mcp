@@ -107,3 +107,12 @@ test("adt_rap_scaffold: dryRun:false halts the chain on first create failure", a
   assert.equal(out.results[0].stage, "create");
   assert.equal(out.results.length, 1); // halted after the first failure
 });
+
+test("generateRapStack: strips only real prefixes from the name", () => {
+  const view = (name) => generateRapStack({ name, dataSource: "ZT", package: "ZP" })[0].name;
+  for (const [name, want] of [
+    ["BOOKING", "ZI_BOOKING"], ["CUSTOMER", "ZI_CUSTOMER"], ["INVOICE", "ZI_INVOICE"],
+    ["ZBOOKING", "ZI_BOOKING"], ["Z_BOOKING", "ZI_BOOKING"], ["ZI_BOOKING", "ZI_BOOKING"],
+    ["I_BOOKING", "ZI_BOOKING"], ["ZC_TRAVEL", "ZI_TRAVEL"], ["Z", "ZI_Z"],
+  ]) assert.equal(view(name), want, name);
+});
