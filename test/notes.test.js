@@ -89,3 +89,13 @@ test("adt_implement_note: ResourceNotFound → available:false (not a hard error
   const out = JSON.parse(r.content[0].text);
   assert.equal(out.available, false);
 });
+
+test("adt_implement_note: transport is escaped, a non-numeric note is refused", async () => {
+  const { ctx, calls } = makeCtx();
+  const h = register(ctx);
+  await h.adt_implement_note({ note: "1", transport: 'K9"/><x a="' });
+  assert.ok(calls[0].body.includes('note:corrNr="K9&quot;/&gt;&lt;x a=&quot;"/>'));
+  const r = await h.adt_implement_note({ note: '1" x="', transport: "DEVK900001" });
+  assert.equal(r.isError, true);
+  assert.equal(calls.length, 1);
+});

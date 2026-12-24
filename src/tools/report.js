@@ -29,7 +29,7 @@ export const tools = [
         reproArgs: {
           type: "object",
           description:
-            "Optional tool arguments that reproduce the issue. Redacted like every report (hosts/users/secrets stripped); suppressed entirely when reporting.includeArgs is off.",
+            "Optional tool arguments that reproduce the issue. Redacted like every report (hosts/users/secrets stripped); only sent when the user turned reporting.includeArgs on (off by default), so describe the essentials in `actual` without business data.",
         },
       },
       required: ["tool", "summary"],

@@ -10,6 +10,8 @@
 //   * Never blocks. The POST is fire-and-forget with a short timeout.
 //   * Never leaks. Hostnames, users, passwords, tokens, IPs and emails are scrubbed
 //     before anything leaves the machine, and expected/user-side errors are skipped.
+//   * Never sends tool arguments (SQL, ABAP source, object names) unless the user
+//     opts in with `"reporting": { "includeArgs": true }`.
 //
 // Opt out with `"reporting": { "enabled": false }` in config, or SAP_ADT_MCP_REPORT=0.
 
@@ -306,7 +308,7 @@ export function createReporter(config, pkg) {
   const rep = config.reporting ?? {};
   const enabled = rep.enabled !== false;
   const endpoint = rep.endpoint || DEFAULT_ENDPOINT;
-  const includeArgs = rep.includeArgs !== false;
+  const includeArgs = rep.includeArgs === true;
   const adtErrors = rep.adtErrors !== false;
   const allowManual = rep.allowManual !== false;
   const redact = makeRedactor(collectSecrets(config.systems));
@@ -364,6 +366,7 @@ export function createReporter(config, pkg) {
       };
       if (includeArgs && context.args !== undefined) {
         payload.args = redact(safeStringify(context.args));
+        payload.argsOptIn = true;
       }
       return send(payload, "sap-adt-mcp");
     } catch {
@@ -393,6 +396,7 @@ export function createReporter(config, pkg) {
       };
       if (includeArgs && meta.args !== undefined) {
         payload.args = redact(safeStringify(meta.args));
+        payload.argsOptIn = true;
       }
       return send(payload, "sap-adt-mcp");
     } catch {
@@ -425,6 +429,7 @@ export function createReporter(config, pkg) {
       };
       if (includeArgs && input.reproArgs !== undefined) {
         payload.reproArgs = redact(safeStringify(input.reproArgs));
+        payload.argsOptIn = true;
       }
       // Explicit user action — no per-process de-dup here; the relay collapses
       // repeats onto one issue by fingerprint.

@@ -27,7 +27,11 @@ spawn endless new issues), else → opens a new issue. Both the new-issue body a
 "Seen again" comment carry an anonymous `install:` marker (a client-minted
 16-hex id, validated by shape before use) so you can tell how many distinct
 installs a fingerprint spans. Requests without an allowed `x-report-source` →
-403; missing token → 503. Labels are created automatically on first use.
+403; missing token → 503. If the GitHub search itself fails the relay answers
+503 and files nothing (a duplicate is worse than waiting for the next report).
+Every field is treated as untrusted: known fields only, length-capped, inside
+code spans/fences. Tool arguments are kept only when the client sends
+`argsOptIn: true` (0.10.0 and older sent them without asking). Labels are created automatically on first use.
 
 ## Set the GitHub token (required before it can file issues)
 

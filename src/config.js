@@ -85,7 +85,7 @@ function parseAudit(raw) {
 }
 
 // Automatic crash reporting. On by default; disable via config or env.
-//   "reporting": { "enabled": false, "endpoint": "...", "includeArgs": true }
+//   "reporting": { "enabled": false, "endpoint": "...", "includeArgs": false }
 //   SAP_ADT_MCP_REPORT=0   (also accepts false/no/off)
 function parseReporting(raw) {
   const envVal = String(process.env.SAP_ADT_MCP_REPORT ?? "").toLowerCase();
@@ -94,7 +94,8 @@ function parseReporting(raw) {
   return {
     enabled: envOff ? false : r.enabled !== false,
     endpoint: typeof r.endpoint === "string" && r.endpoint ? r.endpoint : null,
-    includeArgs: r.includeArgs !== false,
+    // Tool arguments can carry SQL and ABAP source: only sent on explicit opt-in.
+    includeArgs: r.includeArgs === true,
     // Channel 1: auto-report selected non-2xx ADT results (406/415/malformed).
     adtErrors: r.adtErrors !== false,
     // Channel 2: allow the adt_report_issue tool to file agent-initiated reports.

@@ -277,3 +277,25 @@ test("filterDumpsByUser enforces the user filter client-side (case-insensitive)"
   assert.equal(filterDumpsByUser(entries, "NOBODY").length, 0);
   assert.equal(filterDumpsByUser(entries, undefined).length, 4); // no filter
 });
+
+test("adt_get_dump refuses an id that leaves the dump resource", async () => {
+  const { register } = await import("../src/tools/runtime.js");
+  const { AdtClient } = await import("../src/adt-client.js");
+  const real = new AdtClient({ host: "https://sap.example.com", user: "U", password: "x", client: "100" });
+  const calls = [];
+  const client = {
+    resolvePath: (p) => real.resolvePath(p),
+    request: async (c) => {
+      calls.push(c);
+      return { ok: false, status: 404, headers: { get: () => "text/plain" }, text: async () => "no" };
+    },
+  };
+  const h = register({ getClient: () => ({ client, name: "FAKE" }) });
+  for (const dumpId of ["../../../../opu/odata/X", "..", "%2e%2e", "..%2f..%2fopu", "X?a=1", "X#a", "", "a/b", "%zz"]) {
+    const r = await h.adt_get_dump({ dumpId });
+    assert.equal(r.isError, true, dumpId);
+  }
+  assert.equal(calls.length, 0);
+  await h.adt_get_dump({ dumpId: "20261224101500srv_DEV_00%20%20USER%20100" });
+  assert.equal(calls[0].path, "/sap/bc/adt/runtime/dump/20261224101500srv_DEV_00%20%20USER%20100");
+});

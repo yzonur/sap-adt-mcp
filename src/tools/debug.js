@@ -604,39 +604,55 @@ export function register({ getClient }) {
         }
       }
 
-      const removed = [];
-      // Delete the listener (best-effort).
-      try {
-        await client.request({
-          method: "DELETE",
-          path: `${DEBUGGER}/listeners`,
-          query: { debuggingMode: "user", requestUser: ru.user, terminalId: SESSION.terminalId, ideId: SESSION.ideId, checkConflict: false, notifyConflict: true },
-        });
-      } catch {
-        // best-effort cleanup
-      }
-      // Delete every breakpoint this session set (best-effort).
-      for (const b of [...SESSION.breakpoints]) {
+      // Every delete is attempted, but a refused one must be reported: a
+      // breakpoint left behind keeps trapping requests on the system. A 404
+      // means it is already gone, which is what we want.
+      const failed = [];
+      const tryDelete = async (label, call) => {
         try {
-          await client.request({
-            method: "DELETE",
-            path: `${DEBUGGER}/breakpoints/${encodeURIComponent(b.id)}`,
-            query: { scope: "external", debuggingMode: "user", requestUser: ru.user, terminalId: SESSION.terminalId, ideId: SESSION.ideId },
-            accept: "application/xml",
-          });
-          removed.push(b.id);
-        } catch {
-          // best-effort
+          const res = await client.request(call);
+          const body = await res.text();
+          if (res.ok || res.status === 404) return true;
+          failed.push({ ...label, status: res.status, message: body.slice(0, 300) });
+        } catch (err) {
+          failed.push({ ...label, message: err.message });
         }
+        return false;
+      };
+
+      const listenerDeleted = await tryDelete({ target: "listener" }, {
+        method: "DELETE",
+        path: `${DEBUGGER}/listeners`,
+        query: { debuggingMode: "user", requestUser: ru.user, terminalId: SESSION.terminalId, ideId: SESSION.ideId, checkConflict: false, notifyConflict: true },
+      });
+
+      const removed = [];
+      const kept = [];
+      for (const b of [...SESSION.breakpoints]) {
+        const ok = await tryDelete({ target: "breakpoint", id: b.id }, {
+          method: "DELETE",
+          path: `${DEBUGGER}/breakpoints/${encodeURIComponent(b.id)}`,
+          query: { scope: "external", debuggingMode: "user", requestUser: ru.user, terminalId: SESSION.terminalId, ideId: SESSION.ideId },
+          accept: "application/xml",
+        });
+        if (ok) removed.push(b.id);
+        else kept.push(b);
       }
-      SESSION.breakpoints = [];
+      // Keep what is still on the system so a second adt_debug_stop retries it.
+      SESSION.breakpoints = kept;
       SESSION.attached = null;
       return jsonResult({
         system: sys,
-        status: "stopped",
+        status: failed.length ? "incomplete" : "stopped",
         ...(released ? { debuggee: released } : {}),
-        listenerDeleted: true,
+        listenerDeleted,
         breakpointsDeleted: removed,
+        ...(failed.length
+          ? {
+              failed,
+              hint: "Not everything was removed from the system. Call adt_debug_stop again; anything still listed must be deleted in the debugger (SE80 / Eclipse breakpoints view).",
+            }
+          : {}),
       });
     },
 

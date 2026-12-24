@@ -4,7 +4,7 @@
   "readOnly": false,
   "reporting": {
     "enabled": true,
-    "includeArgs": true,
+    "includeArgs": false,
     "adtErrors": true,
     "allowManual": true
   },

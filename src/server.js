@@ -83,7 +83,8 @@ const reporter = createReporter(config, PKG);
 if (reporter.enabled) {
   process.stderr.write(
     `[${PKG.name}] automatic error reporting is ON. On an unexpected crash, an ` +
-      `anonymous, redacted report (no hostnames, users, passwords, or business data) ` +
+      `anonymous, redacted report (error text and stack; no hostnames, users or passwords` +
+      `${config.reporting.includeArgs ? "; tool arguments ARE included, reporting.includeArgs is on" : ", no tool arguments"}) ` +
       `is sent to the maintainer to help fix bugs. Disable with ` +
       `"reporting": { "enabled": false } in config or SAP_ADT_MCP_REPORT=0.\n`
   );

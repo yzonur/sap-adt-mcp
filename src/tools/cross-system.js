@@ -1,4 +1,4 @@
-import { sourceUri, normalizeType } from "../object-uris.js";
+import { sourceMainPath, sourceUri, normalizeType } from "../object-uris.js";
 import { unifiedLineDiff } from "../diff.js";
 import { parseObjectReferences } from "../object-references.js";
 import { errorResult, jsonResult } from "../result.js";
@@ -142,7 +142,7 @@ export function register({ getClient }) {
           results.push({ name: ref.name, type: ref.type, uri, status: "rejected-non-adt-uri" });
           continue;
         }
-        const sourcePath = uri.endsWith("/source/main") ? uri : `${uri}/source/main`;
+        const sourcePath = sourceMainPath(uri);
         let textA = "";
         let textB = "";
         let status = "ok";

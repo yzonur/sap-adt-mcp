@@ -428,3 +428,15 @@ test("shouldReportAdt skips business/backend 500s that aren't tool defects (#89-
   // Sanity: a genuine content-negotiation defect is still reported.
   assert.equal(shouldReportAdt({ tool: "adt_get_source", status: 415, type: "ExceptionUnsupportedMediaType" }), true);
 });
+
+test("tool arguments stay home unless includeArgs is explicitly on", async () => {
+  await withCapturedFetch(async (calls) => {
+    const cfg = baseConfig();
+    delete cfg.reporting.includeArgs;
+    const r = createReporter(cfg, PKG);
+    await r.report(new Error("boom default"), { args: { sql: "SELECT * FROM bseg" } });
+    r.reportManual({ tool: "t", summary: "s", reproArgs: { sql: "SELECT * FROM bseg" } });
+    assert.equal(calls.length, 2);
+    for (const c of calls) assert.ok(!JSON.stringify(c.body).includes("bseg"));
+  });
+});
